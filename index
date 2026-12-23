@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlphaTest — US Stock Strategy Backtester</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Toast Notification Container (replaces alert/confirm) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Mobile Sidebar Toggle Header -->
+  <div class="lg:hidden flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm font-bold text-white tracking-tight">AlphaTest</h1>
+        <p class="text-[11px] text-slate-400">US Stock Backtester</p>
+      </div>
+    </div>
+    <button id="mobile-menu-btn" class="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white border border-slate-700">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Sidebar Control Panel -->
+  <aside id="sidebar" class="hidden lg:flex flex-col w-full lg:w-80 xl:w-96 bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0 lg:h-screen lg:sticky lg:top-0 overflow-y-auto">
+    <div class="p-5 flex-1 flex flex-col gap-5">
+      <!-- Brand Header (Desktop) -->
+      <div class="hidden lg:flex items-center gap-3 pb-4 border-b border-slate-800/80">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-white tracking-tight leading-tight">AlphaTest</h1>
+          <p class="text-xs text-slate-400">US Stock Strategy Backtester</p>
+        </div>
+      </div>
+
+      <!-- Data Source Section -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">Market Data</label>
+          <span id="data-source-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Simulated GBM</span>
+        </div>
+
+        <!-- Quick Ticker Pills -->
+        <div class="grid grid-cols-3 gap-1.5" id="ticker-pills">
+          <button type="button" data-ticker="AAPL" class="ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white border border-indigo-500 transition">AAPL</button>
+          <button type="button" data-ticker="MSFT" class="ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition">MSFT</button>
+          <button type="button" data-ticker="NVDA" class="ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition">NVDA</button>
+          <button type="button" data-ticker="TSLA" class="ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition">TSLA</button>
+          <button type="button" data-ticker="SPY" class="ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition">SPY</button>
+          <button type="button" data-ticker="QQQ" class="ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition">QQQ</button>
+        </div>
+
+        <!-- Custom Ticker Input -->
+        <div class="relative">
+          <input type="text" id="ticker-input" value="AAPL" maxlength="10" placeholder="Custom ticker (e.g. AMZN)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white uppercase placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition" />
+          <span class="absolute right-3 top-2.5 text-[10px] font-medium text-slate-500">SYMBOL</span>
+        </div>
+
+        <!-- CSV Upload Option -->
+        <div class="pt-1">
+          <label for="csv-upload" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg border border-dashed border-slate-700 bg-slate-950/60 hover:bg-slate-800/70 hover:border-indigo-500/60 cursor-pointer text-xs text-slate-300 transition">
+            <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            <span id="csv-label">Upload Yahoo Finance CSV (Date, Close)</span>
+          </label>
+          <input type="file" id="csv-upload" accept=".csv" class="hidden" />
+          <div id="csv-clear-wrap" class="hidden mt-1.5 flex items-center justify-between text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-2.5 py-1">
+            <span id="csv-filename" class="truncate mr-2">data.csv</span>
+            <button type="button" id="csv-clear-btn" class="text-slate-400 hover:text-rose-400 font-semibold shrink-0">Clear</button>
+          </div>
+          <p class="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+            Built-in generator uses Geometric Brownian Motion with realistic ticker drift &amp; volatility to avoid browser CORS limits.
+          </p>
+        </div>
+      </div>
+
+      <!-- Backtest Parameters -->
+      <div class="space-y-3 pt-4 border-t border-slate-800/80">
+        <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">Backtest Settings</label>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="date-range" class="block text-xs text-slate-400 mb-1">Date Range</label>
+            <select id="date-range" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500">
+              <option value="1">1 Year</option>
+              <option value="2" selected>2 Years</option>
+              <option value="3">3 Years</option>
+              <option value="5">5 Years</option>
+            </select>
+          </div>
+          <div>
+            <label for="initial-capital" class="block text-xs text-slate-400 mb-1">Initial Capital ($)</label>
+            <input type="number" id="initial-capital" value="10000" min="100" step="500" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="commission-input" class="text-xs text-slate-400">Commission / Slippage (%)</label>
+            <span class="text-[11px] text-slate-500">per trade side</span>
+          </div>
+          <input type="number" id="commission-input" value="0.1" min="0" max="5" step="0.05" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500" />
+        </div>
+      </div>
+
+      <!-- Strategy Selector & Dynamic Parameters -->
+      <div class="space-y-3 pt-4 border-t border-slate-800/80">
+        <label for="strategy-select" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Trading Strategy</label>
+        <select id="strategy-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500">
+          <option value="sma">SMA Crossover</option>
+          <option value="rsi">RSI Mean Reversion</option>
+          <option value="macd">MACD Strategy</option>
+          <option value="bb">Bollinger Bands Mean Reversion</option>
+          <option value="bnh">Buy &amp; Hold (Baseline)</option>
+        </select>
+
+        <!-- Dynamic Strategy Params Container -->
+        <div id="strategy-params" class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2.5">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- Run Backtest CTA -->
+      <div class="pt-2 mt-auto">
+        <button id="run-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 active:scale-[0.99] text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          Run Backtest
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Dashboard Content -->
+  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 overflow-x-hidden">
+
+    <!-- Top Context Bar -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 id="dashboard-title" class="text-xl sm:text-2xl font-bold text-white tracking-tight">AAPL — SMA Crossover</h2>
+          <span id="date-range-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">--</span>
+        </div>
+        <p id="dashboard-subtitle" class="text-xs sm:text-sm text-slate-400 mt-0.5">Comparing active strategy performance against passive Buy &amp; Hold baseline</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="regen-data-btn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          New Simulation Seed
+        </button>
+      </div>
+    </div>
+
+    <!-- KPI Metrics Dashboard -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 sm:gap-4">
+      <!-- Total Return -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">Total Return</span>
+          <span id="kpi-return-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">vs B&amp;H</span>
+        </div>
+        <div class="mt-2">
+          <div id="kpi-return-pct" class="text-2xl font-bold text-white">--</div>
+          <div id="kpi-return-usd" class="text-xs text-slate-400 mt-0.5">--</div>
+        </div>
+        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <span class="text-slate-500">Buy &amp; Hold</span>
+          <span id="kpi-bh-return" class="font-medium text-slate-300">--</span>
+        </div>
+      </div>
+
+      <!-- Annualized Return (CAGR) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+        <span class="text-xs font-medium text-slate-400">Annualized (CAGR)</span>
+        <div class="mt-2">
+          <div id="kpi-cagr" class="text-2xl font-bold text-white">--</div>
+          <div class="text-xs text-slate-400 mt-0.5">Compound annual rate</div>
+        </div>
+        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <span class="text-slate-500">Buy &amp; Hold</span>
+          <span id="kpi-bh-cagr" class="font-medium text-slate-300">--</span>
+        </div>
+      </div>
+
+      <!-- Max Drawdown -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+        <span class="text-xs font-medium text-slate-400">Max Drawdown</span>
+        <div class="mt-2">
+          <div id="kpi-mdd" class="text-2xl font-bold text-rose-400">--</div>
+          <div class="text-xs text-slate-400 mt-0.5">Peak-to-trough decline</div>
+        </div>
+        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <span class="text-slate-500">Buy &amp; Hold</span>
+          <span id="kpi-bh-mdd" class="font-medium text-slate-300">--</span>
+        </div>
+      </div>
+
+      <!-- Sharpe Ratio -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+        <span class="text-xs font-medium text-slate-400">Sharpe Ratio</span>
+        <div class="mt-2">
+          <div id="kpi-sharpe" class="text-2xl font-bold text-white">--</div>
+          <div class="text-xs text-slate-400 mt-0.5">Risk-adjusted (Rf=4%)</div>
+        </div>
+        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <span class="text-slate-500">Buy &amp; Hold</span>
+          <span id="kpi-bh-sharpe" class="font-medium text-slate-300">--</span>
+        </div>
+      </div>
+
+      <!-- Win Rate & Total Trades -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between sm:col-span-2 xl:col-span-1">
+        <span class="text-xs font-medium text-slate-400">Win Rate &amp; Trades</span>
+        <div class="mt-2">
+          <div id="kpi-winrate" class="text-2xl font-bold text-white">--</div>
+          <div id="kpi-trades-sub" class="text-xs text-slate-400 mt-0.5">-- completed trades</div>
+        </div>
+        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+          <span class="text-slate-500">Final Equity</span>
+          <span id="kpi-final-equity" class="font-medium text-indigo-300">--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chart 1: Price Chart with Indicators & Buy/Sell Signals -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h3 class="text-sm font-semibold text-white">Price Action, Indicators &amp; Signals</h3>
+          <p id="price-chart-desc" class="text-xs text-slate-400">Green ▲ = Buy signal · Red ▼ = Sell signal</p>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Buy</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Sell</span>
+        </div>
+      </div>
+      <div class="relative w-full h-72 sm:h-80 lg:h-96">
+        <canvas id="priceChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Charts 2 & 3: Equity Curve & Drawdown -->
+    <section class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
+      <!-- Equity Curve Chart -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5">
+        <div class="mb-4">
+          <h3 class="text-sm font-semibold text-white">Equity Curve Comparison</h3>
+          <p class="text-xs text-slate-400">Strategy Portfolio Value vs. Buy &amp; Hold ($)</p>
+        </div>
+        <div class="relative w-full h-64 sm:h-72">
+          <canvas id="equityChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Drawdown Chart -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5">
+        <div class="mb-4">
+          <h3 class="text-sm font-semibold text-white">Underwater / Drawdown Chart</h3>
+          <p class="text-xs text-slate-400">Percentage decline from running equity peak</p>
+        </div>
+        <div class="relative w-full h-64 sm:h-72">
+          <canvas id="drawdownChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trade Log Table -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-4 sm:px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-white">Trade Execution Log</h3>
+          <p class="text-xs text-slate-400">Chronological record of all entries, exits, and realized P&amp;L</p>
+        </div>
+        <span id="trade-count-pill" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 w-fit">0 executions</span>
+      </div>
+      <div class="overflow-x-auto max-h-96 overflow-y-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead class="bg-slate-950/90 text-slate-400 uppercase text-[11px] tracking-wider sticky top-0 z-10 border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-4 font-semibold">#</th>
+              <th class="py-3 px-4 font-semibold">Type</th>
+              <th class="py-3 px-4 font-semibold">Date</th>
+              <th class="py-3 px-4 font-semibold text-right">Price</th>
+              <th class="py-3 px-4 font-semibold text-right">Shares</th>
+              <th class="py-3 px-4 font-semibold text-right">Trade Value</th>
+              <th class="py-3 px-4 font-semibold text-right">P&amp;L ($)</th>
+              <th class="py-3 px-4 font-semibold text-right">P&amp;L (%)</th>
+              <th class="py-3 px-4 font-semibold">Signal / Reason</th>
+            </tr>
+          </thead>
+          <tbody id="trade-log-body" class="divide-y divide-slate-800/70">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-500 pb-4">
+      AlphaTest is an educational backtesting simulator. Past performance (simulated or historical) does not guarantee future results.
+    </footer>
+  </main>
+
+  <script>
+    /*************************************************************************
+     * 1. STATE & CONSTANTS
+     *************************************************************************/
+    const TICKER_PROFILES = {
+      AAPL: { price: 185, drift: 0.16, vol: 0.24 },
+      MSFT: { price: 375, drift: 0.18, vol: 0.23 },
+      NVDA: { price: 95,  drift: 0.38, vol: 0.48 },
+      TSLA: { price: 215, drift: 0.12, vol: 0.56 },
+      SPY:  { price: 470, drift: 0.11, vol: 0.16 },
+      QQQ:  { price: 405, drift: 0.14, vol: 0.21 },
+    };
+
+    const STRATEGY_META = {
+      sma: {
+        name: 'SMA Crossover',
+        params: [
+          { id: 'smaFast', label: 'Fast SMA Period', default: 20, min: 2, max: 150, step: 1 },
+          { id: 'smaSlow', label: 'Slow SMA Period', default: 50, min: 5, max: 250, step: 1 },
+        ]
+      },
+      rsi: {
+        name: 'RSI Mean Reversion',
+        params: [
+          { id: 'rsiPeriod', label: 'RSI Period', default: 14, min: 2, max: 50, step: 1 },
+          { id: 'rsiOversold', label: 'Oversold Threshold (Buy)', default: 30, min: 5, max: 49, step: 1 },
+          { id: 'rsiOverbought', label: 'Overbought Threshold (Sell)', default: 70, min: 51, max: 95, step: 1 },
+        ]
+      },
+      macd: {
+        name: 'MACD Strategy',
+        params: [
+          { id: 'macdFast', label: 'Fast EMA Period', default: 12, min: 2, max: 50, step: 1 },
+          { id: 'macdSlow', label: 'Slow EMA Period', default: 26, min: 5, max: 100, step: 1 },
+          { id: 'macdSignal', label: 'Signal Line EMA', default: 9, min: 2, max: 30, step: 1 },
+        ]
+      },
+      bb: {
+        name: 'Bollinger Bands Mean Reversion',
+        params: [
+          { id: 'bbPeriod', label: 'SMA Period', default: 20, min: 5, max: 100, step: 1 },
+          { id: 'bbStd', label: 'Std Dev Multiplier', default: 2.0, min: 0.5, max: 4.0, step: 0.1 },
+        ]
+      },
+      bnh: {
+        name: 'Buy & Hold',
+        params: []
+      }
+    };
+
+    let state = {
+      customCSVData: null,
+      csvFilename: '',
+      seedOffset: 1,
+      charts: { price: null, equity: null, drawdown: null }
+    };
+
+    /*************************************************************************
+     * 2. UI UTILITIES (Toast, Formatters)
+     *************************************************************************/
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-800 border-indigo-500/50 text-slate-100',
+        success: 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/90 border-rose-500/50 text-rose-200'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateX(12px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3500);
+    }
+
+    const fmtUSD = (val) => {
+      const sign = val < 0 ? '-' : '';
+      return `${sign}$${Math.abs(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    };
+
+    const fmtPct = (val) => {
+      const sign = val > 0 ? '+' : '';
+      return `${sign}${val.toFixed(2)}%`;
+    };
+
+    /*************************************************************************
+     * 3. DATA GENERATION (Geometric Brownian Motion) & CSV PARSER
+     *************************************************************************/
+    function mulberry32(a) {
+      return function () {
+        let t = (a += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function gaussianRandom(rand) {
+      let u = 0, v = 0;
+      while (u === 0) u = rand();
+      while (v === 0) v = rand();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function hashString(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function generateGBMData(ticker, years) {
+      const profile = TICKER_PROFILES[ticker] || { price: 100 + (hashString(ticker) % 250), drift: 0.13, vol: 0.28 };
+      const tradingDays = Math.round(years * 252);
+      const dt = 1 / 252;
+      const rand = mulberry32(hashString(ticker) + years * 131 + state.seedOffset * 7919);
+
+      const data = [];
+      let price = profile.price;
+      const endDate = new Date();
+      const startDate = new Date(endDate);
+      startDate.setFullYear(endDate.getFullYear() - years);
+
+      const currDate = new Date(startDate);
+      while (data.length < tradingDays) {
+        const day = currDate.getDay();
+        if (day !== 0 && day !== 6) {
+          const z = gaussianRandom(rand);
+          const change = (profile.drift - 0.5 * profile.vol * profile.vol) * dt + profile.vol * Math.sqrt(dt) * z;
+          price = Math.max(1, price * Math.exp(change));
+          data.push({
+            date: currDate.toISOString().split('T')[0],
+            close: Number(price.toFixed(2))
+          });
+        }
+        currDate.setDate(currDate.getDate() + 1);
+      }
+      return data;
+    }
+
+    function parseCSV(text) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 10) throw new Error('CSV must contain at least 10 rows of historical data.');
+
+      const header = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, '').toLowerCase());
+      const dateIdx = header.findIndex(h => h.includes('date'));
+      let closeIdx = header.findIndex(h => h === 'adj close');
+      if (closeIdx === -1) closeIdx = header.findIndex(h => h.includes('close'));
+
+      if (dateIdx === -1 || closeIdx === -1) {
+        throw new Error('CSV must include "Date" and "Close" (or "Adj Close") columns.');
+      }
+
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+        const date = cols[dateIdx];
+        const close = parseFloat(cols[closeIdx]);
+        if (date && !isNaN(close) && close > 0) {
+          rows.push({ date, close: Number(close.toFixed(2)) });
+        }
+      }
+      if (rows.length < 10) throw new Error('Not enough valid numeric rows found in CSV.');
+      rows.sort((a, b) => a.date.localeCompare(b.date));
+      return rows;
+    }
+
+    /*************************************************************************
+     * 4. TECHNICAL INDICATORS
+     *************************************************************************/
+    function calcSMA(prices, period) {
+      const out = new Array(prices.length).fill(null);
+      let sum = 0;
+      for (let i = 0; i < prices.length; i++) {
+        sum += prices[i];
+        if (i >= period) sum -= prices[i - period];
+        if (i >= period - 1) out[i] = sum / period;
+      }
+      return out;
+    }
+
+    function calcEMA(prices, period) {
+      const out = new Array(prices.length).fill(null);
+      const k = 2 / (period + 1);
+      let sum = 0;
+      for (let i = 0; i < prices.length; i++) {
+        if (i < period - 1) {
+          sum += prices[i];
+        } else if (i === period - 1) {
+          sum += prices[i];
+          out[i] = sum / period;
+        } else {
+          out[i] = prices[i] * k + out[i - 1] * (1 - k);
+        }
+      }
+      return out;
+    }
+
+    function calcRSI(prices, period) {
+      const out = new Array(prices.length).fill(null);
+      if (prices.length <= period) return out;
+      let gains = 0, losses = 0;
+      for (let i = 1; i <= period; i++) {
+        const diff = prices[i] - prices[i - 1];
+        if (diff >= 0) gains += diff; else losses -= diff;
+      }
+      let avgGain = gains / period;
+      let avgLoss = losses / period;
+      out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+
+      for (let i = period + 1; i < prices.length; i++) {
+        const diff = prices[i] - prices[i - 1];
+        const gain = diff > 0 ? diff : 0;
+        const loss = diff < 0 ? -diff : 0;
+        avgGain = (avgGain * (period - 1) + gain) / period;
+        avgLoss = (avgLoss * (period - 1) + loss) / period;
+        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+      }
+      return out;
+    }
+
+    function calcBollinger(prices, period, mult) {
+      const mid = calcSMA(prices, period);
+      const upper = new Array(prices.length).fill(null);
+      const lower = new Array(prices.length).fill(null);
+      for (let i = period - 1; i < prices.length; i++) {
+        let sq = 0;
+        for (let j = i - period + 1; j <= i; j++) {
+          const d = prices[j] - mid[i];
+          sq += d * d;
+        }
+        const std = Math.sqrt(sq / period);
+        upper[i] = mid[i] + mult * std;
+        lower[i] = mid[i] - mult * std;
+      }
+      return { mid, upper, lower };
+    }
+
+    function calcMACD(prices, fastP, slowP, sigP) {
+      const fastEma = calcEMA(prices, fastP);
+      const slowEma = calcEMA(prices, slowP);
+      const macd = new Array(prices.length).fill(null);
+      const validMacd = [];
+      const validIndices = [];
+
+      for (let i = 0; i < prices.length; i++) {
+        if (fastEma[i] !== null && slowEma[i] !== null) {
+          macd[i] = fastEma[i] - slowEma[i];
+          validMacd.push(macd[i]);
+          validIndices.push(i);
+        }
+      }
+      const sigSub = calcEMA(validMacd, sigP);
+      const signal = new Array(prices.length).fill(null);
+      validIndices.forEach((origIdx, k) => {
+        signal[origIdx] = sigSub[k];
+      });
+      return { macd, signal };
+    }
+
+    /*************************************************************************
+     * 5. BACKTEST ENGINE
+     *************************************************************************/
+    function runBacktestEngine(data, strategy, params, initialCapital, commissionPct) {
+      const prices = data.map(d => d.close);
+      const dates = data.map(d => d.date);
+      const comm = commissionPct / 100;
+
+      // Compute Indicators & Signals
+      const overlayDatasets = [];
+      let cash = initialCapital;
+      let shares = 0;
+      let entryPrice = 0;
+      let entryCost = 0;
+      const equity = [];
+      const trades = [];
+      const buyMarkers = new Array(data.length).fill(null);
+      const sellMarkers = new Array(data.length).fill(null);
+
+      let smaF, smaS, rsi, bb, macdObj;
+
+      if (strategy === 'sma') {
+        const f = Math.max(2, parseInt(params.smaFast) || 20);
+        const s = Math.max(f + 1, parseInt(params.smaSlow) || 50);
+        smaF = calcSMA(prices, f);
+        smaS = calcSMA(prices, s);
+        overlayDatasets.push(
+          { label: `SMA ${f}`, data: smaF, borderColor: '#38bdf8', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+          { label: `SMA ${s}`, data: smaS, borderColor: '#f59e0b', borderWidth: 1.5, pointRadius: 0, tension: 0.1 }
+        );
+      } else if (strategy === 'rsi') {
+        const p = Math.max(2, parseInt(params.rsiPeriod) || 14);
+        rsi = calcRSI(prices, p);
+      } else if (strategy === 'bb') {
+        const p = Math.max(5, parseInt(params.bbPeriod) || 20);
+        const m = Math.max(0.5, parseFloat(params.bbStd) || 2.0);
+        bb = calcBollinger(prices, p, m);
+        overlayDatasets.push(
+          { label: 'BB Upper', data: bb.upper, borderColor: '#6366f1', borderWidth: 1, borderDash: [4, 4], pointRadius: 0 },
+          { label: 'BB Mid', data: bb.mid, borderColor: '#94a3b8', borderWidth: 1, pointRadius: 0 },
+          { label: 'BB Lower', data: bb.lower, borderColor: '#6366f1', borderWidth: 1, borderDash: [4, 4], pointRadius: 0 }
+        );
+      } else if (strategy === 'macd') {
+        const f = Math.max(2, parseInt(params.macdFast) || 12);
+        const s = Math.max(f + 1, parseInt(params.macdSlow) || 26);
+        const sig = Math.max(2, parseInt(params.macdSignal) || 9);
+        macdObj = calcMACD(prices, f, s, sig);
+      }
+
+      const executeBuy = (i, reason) => {
+        if (shares > 0 || cash <= 0) return;
+        const p = prices[i];
+        const qty = (cash * (1 - comm)) / p;
+        const value = qty * p;
+        entryPrice = p;
+        entryCost = cash;
+        shares = qty;
+        cash = 0;
+        buyMarkers[i] = p;
+        trades.push({
+          num: trades.length + 1,
+          type: 'BUY',
+          date: dates[i],
+          price: p,
+          shares: qty,
+          value,
+          pnlUsd: null,
+          pnlPct: null,
+          reason
+        });
+      };
+
+      const executeSell = (i, reason) => {
+        if (shares <= 0) return;
+        const p = prices[i];
+        const gross = shares * p;
+        const net = gross * (1 - comm);
+        const pnlUsd = net - entryCost;
+        const pnlPct = (pnlUsd / entryCost) * 100;
+        cash = net;
+        sellMarkers[i] = p;
+        trades.push({
+          num: trades.length + 1,
+          type: 'SELL',
+          date: dates[i],
+          price: p,
+          shares,
+          value: gross,
+          pnlUsd,
+          pnlPct,
+          reason
+        });
+        shares = 0;
+        entryPrice = 0;
+        entryCost = 0;
+      };
+
+      for (let i = 0; i < data.length; i++) {
+        if (strategy === 'bnh') {
+          if (i === 0) executeBuy(i, 'Buy & Hold Entry');
+        } else if (strategy === 'sma' && i > 0 && smaF[i - 1] !== null && smaS[i - 1] !== null) {
+          if (smaF[i - 1] <= smaS[i - 1] && smaF[i] > smaS[i]) {
+            executeBuy(i, `Fast SMA crossed above Slow SMA`);
+          } else if (smaF[i - 1] >= smaS[i - 1] && smaF[i] < smaS[i]) {
+            executeSell(i, `Fast SMA crossed below Slow SMA`);
+          }
+        } else if (strategy === 'rsi' && rsi[i] !== null) {
+          const os = parseFloat(params.rsiOversold) || 30;
+          const ob = parseFloat(params.rsiOverbought) || 70;
+          if (shares === 0 && rsi[i] < os) {
+            executeBuy(i, `RSI (${rsi[i].toFixed(1)}) < ${os}`);
+          } else if (shares > 0 && rsi[i] > ob) {
+            executeSell(i, `RSI (${rsi[i].toFixed(1)}) > ${ob}`);
+          }
+        } else if (strategy === 'bb' && bb.lower[i] !== null) {
+          if (shares === 0 && prices[i] <= bb.lower[i]) {
+            executeBuy(i, `Close touched Lower Band`);
+          } else if (shares > 0 && prices[i] >= bb.upper[i]) {
+            executeSell(i, `Close touched Upper Band`);
+          }
+        } else if (strategy === 'macd' && i > 0 && macdObj.macd[i - 1] !== null && macdObj.signal[i - 1] !== null) {
+          if (macdObj.macd[i - 1] <= macdObj.signal[i - 1] && macdObj.macd[i] > macdObj.signal[i]) {
+            executeBuy(i, `MACD crossed above Signal`);
+          } else if (macdObj.macd[i - 1] >= macdObj.signal[i - 1] && macdObj.macd[i] < macdObj.signal[i]) {
+            executeSell(i, `MACD crossed below Signal`);
+          }
+        }
+        equity.push(cash + shares * prices[i]);
+      }
+
+      // Baseline Buy & Hold Equity
+      const bhShares = (initialCapital * (1 - comm)) / prices[0];
+      const bhEquity = prices.map(p => bhShares * p);
+
+      const calcMetrics = (eqCurve) => {
+        const finalEq = eqCurve[eqCurve.length - 1];
+        const totalReturnUsd = finalEq - initialCapital;
+        const totalReturnPct = (totalReturnUsd / initialCapital) * 100;
+        const years = Math.max(eqCurve.length / 252, 0.01);
+        const cagr = (Math.pow(finalEq / initialCapital, 1 / years) - 1) * 100;
+
+        let peak = eqCurve[0];
+        let maxDD = 0;
+        const ddSeries = eqCurve.map(v => {
+          if (v > peak) peak = v;
+          const dd = ((v - peak) / peak) * 100;
+          if (dd < maxDD) maxDD = dd;
+          return dd;
+        });
+
+        // Daily returns for Sharpe (Risk-free 4%)
+        const dailyRf = 0.04 / 252;
+        const rets = [];
+        for (let i = 1; i < eqCurve.length; i++) {
+          rets.push((eqCurve[i] - eqCurve[i - 1]) / eqCurve[i - 1]);
+        }
+        const mean = rets.reduce((a, b) => a + b, 0) / (rets.length || 1);
+        const variance = rets.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (rets.length || 1);
+        const std = Math.sqrt(variance);
+        const sharpe = std === 0 ? 0 : ((mean - dailyRf) / std) * Math.sqrt(252);
+
+        return { finalEq, totalReturnUsd, totalReturnPct, cagr, maxDD, sharpe, ddSeries };
+      };
+
+      const stratMetrics = calcMetrics(equity);
+      const bhMetrics = calcMetrics(bhEquity);
+      const sellTrades = trades.filter(t => t.type === 'SELL');
+      const winTrades = sellTrades.filter(t => t.pnlUsd > 0);
+      const winRate = sellTrades.length > 0 ? (winTrades.length / sellTrades.length) * 100 : null;
+
+      return {
+        dates,
+        prices,
+        overlayDatasets,
+        buyMarkers,
+        sellMarkers,
+        equity,
+        bhEquity,
+        trades,
+        stratMetrics,
+        bhMetrics,
+        completedTrades: sellTrades.length,
+        winRate
+      };
+    }
+
+    /*************************************************************************
+     * 6. RENDERING (KPIs, Charts, Table)
+     *************************************************************************/
+    function renderDashboard(res, ticker, strategyKey) {
+      const m = res.stratMetrics;
+      const b = res.bhMetrics;
+
+      // Header
+      document.getElementById('dashboard-title').textContent = `${ticker} — ${STRATEGY_META[strategyKey].name}`;
+      document.getElementById('date-range-badge').textContent = `${res.dates[0]} → ${res.dates[res.dates.length - 1]} (${res.dates.length} days)`;
+
+      // KPIs
+      const retEl = document.getElementById('kpi-return-pct');
+      retEl.textContent = fmtPct(m.totalReturnPct);
+      retEl.className = `text-2xl font-bold ${m.totalReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('kpi-return-usd').textContent = `${fmtUSD(m.totalReturnUsd)} net profit`;
+      document.getElementById('kpi-bh-return').textContent = fmtPct(b.totalReturnPct);
+
+      const badge = document.getElementById('kpi-return-badge');
+      const outperf = m.totalReturnPct - b.totalReturnPct;
+      badge.textContent = `${outperf >= 0 ? '+' : ''}${outperf.toFixed(1)}% vs B&H`;
+      badge.className = `text-[10px] font-semibold px-1.5 py-0.5 rounded ${outperf >= 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`;
+
+      const cagrEl = document.getElementById('kpi-cagr');
+      cagrEl.textContent = fmtPct(m.cagr);
+      cagrEl.className = `text-2xl font-bold ${m.cagr >= 0 ? 'text-white' : 'text-rose-400'}`;
+      document.getElementById('kpi-bh-cagr').textContent = fmtPct(b.cagr);
+
+      document.getElementById('kpi-mdd').textContent = `${m.maxDD.toFixed(2)}%`;
+      document.getElementById('kpi-bh-mdd').textContent = `${b.maxDD.toFixed(2)}%`;
+
+      document.getElementById('kpi-sharpe').textContent = m.sharpe.toFixed(2);
+      document.getElementById('kpi-bh-sharpe').textContent = b.sharpe.toFixed(2);
+
+      document.getElementById('kpi-winrate').textContent = res.winRate !== null ? `${res.winRate.toFixed(1)}%` : 'N/A';
+      document.getElementById('kpi-trades-sub').textContent = `${res.completedTrades} completed round-trip${res.completedTrades === 1 ? '' : 's'}`;
+      document.getElementById('kpi-final-equity').textContent = fmtUSD(m.finalEq);
+
+      // Common Chart.js Options
+      const commonGrid = { color: 'rgba(51, 65, 85, 0.35)' };
+      const commonTicks = { color: '#94a3b8', font: { size: 11, family: 'Inter' } };
+
+      // 1. Price Chart
+      if (state.charts.price) state.charts.price.destroy();
+      state.charts.price = new Chart(document.getElementById('priceChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: res.dates,
+          datasets: [
+            {
+              label: `${ticker} Close`,
+              data: res.prices,
+              borderColor: '#e2e8f0',
+              borderWidth: 1.75,
+              pointRadius: 0,
+              tension: 0.05,
+              order: 3
+            },
+            ...res.overlayDatasets.map(d => ({ ...d, order: 2 })),
+            {
+              label: 'Buy Signal',
+              data: res.buyMarkers,
+              borderColor: '#10b981',
+              backgroundColor: '#10b981',
+              pointStyle: 'triangle',
+              pointRadius: 7,
+              pointHoverRadius: 9,
+              showLine: false,
+              order: 1
+            },
+            {
+              label: 'Sell Signal',
+              data: res.sellMarkers,
+              borderColor: '#f43f5e',
+              backgroundColor: '#f43f5e',
+              pointStyle: 'triangle',
+              rotation: 180,
+              pointRadius: 7,
+              pointHoverRadius: 9,
+              showLine: false,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              titleColor: '#f8fafc',
+              bodyColor: '#e2e8f0'
+            }
+          },
+          scales: {
+            x: { ticks: { ...commonTicks, maxTicksLimit: 8 }, grid: { display: false } },
+            y: { ticks: { ...commonTicks, callback: v => `$${v}` }, grid: commonGrid }
+          }
+        }
+      });
+
+      // 2. Equity Curve Chart
+      if (state.charts.equity) state.charts.equity.destroy();
+      state.charts.equity = new Chart(document.getElementById('equityChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: res.dates,
+          datasets: [
+            {
+              label: `${STRATEGY_META[strategyKey].name}`,
+              data: res.equity,
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.08)',
+              borderWidth: 2,
+              fill: true,
+              pointRadius: 0,
+              tension: 0.1
+            },
+            {
+              label: 'Buy & Hold',
+              data: res.bhEquity,
+              borderColor: '#6366f1',
+              borderWidth: 1.75,
+              borderDash: [5, 4],
+              fill: false,
+              pointRadius: 0,
+              tension: 0.1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtUSD(ctx.parsed.y)}` }
+            }
+          },
+          scales: {
+            x: { ticks: { ...commonTicks, maxTicksLimit: 7 }, grid: { display: false } },
+            y: { ticks: { ...commonTicks, callback: v => `$${v.toLocaleString()}` }, grid: commonGrid }
+          }
+        }
+      });
+
+      // 3. Drawdown Chart
+      if (state.charts.drawdown) state.charts.drawdown.destroy();
+      state.charts.drawdown = new Chart(document.getElementById('drawdownChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: res.dates,
+          datasets: [
+            {
+              label: 'Strategy Drawdown (%)',
+              data: m.ddSeries,
+              borderColor: '#f43f5e',
+              backgroundColor: 'rgba(244, 63, 94, 0.15)',
+              borderWidth: 1.5,
+              fill: true,
+              pointRadius: 0
+            },
+            {
+              label: 'Buy & Hold Drawdown (%)',
+              data: b.ddSeries,
+              borderColor: '#64748b',
+              borderWidth: 1.2,
+              borderDash: [3, 3],
+              fill: false,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)}%` }
+            }
+          },
+          scales: {
+            x: { ticks: { ...commonTicks, maxTicksLimit: 7 }, grid: { display: false } },
+            y: { max: 0, ticks: { ...commonTicks, callback: v => `${v}%` }, grid: commonGrid }
+          }
+        }
+      });
+
+      // 4. Trade Log Table
+      const tbody = document.getElementById('trade-log-body');
+      document.getElementById('trade-count-pill').textContent = `${res.trades.length} execution${res.trades.length === 1 ? '' : 's'}`;
+      if (res.trades.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-500">No trades triggered with the current strategy parameters.</td></tr>`;
+      } else {
+        tbody.innerHTML = res.trades.map(t => {
+          const isBuy = t.type === 'BUY';
+          const badgeCls = isBuy
+            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+            : 'bg-rose-500/15 text-rose-400 border border-rose-500/30';
+          const pnlUsdHtml = t.pnlUsd === null ? '<span class="text-slate-600">—</span>' : `<span class="${t.pnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-medium">${fmtUSD(t.pnlUsd)}</span>`;
+          const pnlPctHtml = t.pnlPct === null ? '<span class="text-slate-600">—</span>' : `<span class="${t.pnlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-medium">${fmtPct(t.pnlPct)}</span>`;
+          return `
+            <tr class="hover:bg-slate-800/40 transition-colors">
+              <td class="py-2.5 px-4 text-slate-500 font-mono text-xs">${t.num}</td>
+              <td class="py-2.5 px-4"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}">${t.type}</span></td>
+              <td class="py-2.5 px-4 text-slate-300 font-mono text-xs whitespace-nowrap">${t.date}</td>
+              <td class="py-2.5 px-4 text-right text-slate-200 font-mono text-xs">${fmtUSD(t.price)}</td>
+              <td class="py-2.5 px-4 text-right text-slate-300 font-mono text-xs">${t.shares.toFixed(2)}</td>
+              <td class="py-2.5 px-4 text-right text-slate-200 font-mono text-xs">${fmtUSD(t.value)}</td>
+              <td class="py-2.5 px-4 text-right font-mono text-xs">${pnlUsdHtml}</td>
+              <td class="py-2.5 px-4 text-right font-mono text-xs">${pnlPctHtml}</td>
+              <td class="py-2.5 px-4 text-slate-400 text-xs">${t.reason}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    /*************************************************************************
+     * 7. INTERACTION & INITIALIZATION
+     *************************************************************************/
+    function renderStrategyParams() {
+      const key = document.getElementById('strategy-select').value;
+      const container = document.getElementById('strategy-params');
+      const params = STRATEGY_META[key].params;
+      if (params.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 leading-relaxed">Buys on the first trading day and holds until the end of the selected period as a passive benchmark.</p>`;
+        return;
+      }
+      container.innerHTML = params.map(p => `
+        <div>
+          <label for="param-${p.id}" class="block text-xs text-slate-400 mb-1">${p.label}</label>
+          <input type="number" id="param-${p.id}" data-param-id="${p.id}" value="${p.default}" min="${p.min}" max="${p.max}" step="${p.step}"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500" />
+        </div>
+      `).join('');
+    }
+
+    function executeRun() {
+      const ticker = (document.getElementById('ticker-input').value || 'AAPL').trim().toUpperCase();
+      document.getElementById('ticker-input').value = ticker;
+      const years = parseInt(document.getElementById('date-range').value) || 2;
+      const capital = Math.max(100, parseFloat(document.getElementById('initial-capital').value) || 10000);
+      const commission = Math.max(0, parseFloat(document.getElementById('commission-input').value) || 0);
+      const strategyKey = document.getElementById('strategy-select').value;
+
+      const params = {};
+      document.querySelectorAll('#strategy-params input[data-param-id]').forEach(inp => {
+        params[inp.dataset.paramId] = inp.value;
+      });
+
+      const data = state.customCSVData ? state.customCSVData : generateGBMData(ticker, years);
+      const labelTicker = state.customCSVData ? `CSV (${state.csvFilename})` : ticker;
+      const results = runBacktestEngine(data, strategyKey, params, capital, commission);
+      renderDashboard(results, labelTicker, strategyKey);
+    }
+
+    function initEvents() {
+      // Mobile sidebar toggle
+      document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+        document.getElementById('sidebar').classList.toggle('hidden');
+      });
+
+      // Ticker pill buttons
+      document.querySelectorAll('.ticker-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.ticker-btn').forEach(b => {
+            b.className = 'ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition';
+          });
+          btn.className = 'ticker-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white border border-indigo-500 transition';
+          document.getElementById('ticker-input').value = btn.dataset.ticker;
+          if (!state.customCSVData) executeRun();
+        });
+      });
+
+      // Strategy change
+      document.getElementById('strategy-select').addEventListener('change', () => {
+        renderStrategyParams();
+        executeRun();
+      });
+
+      // Run button
+      document.getElementById('run-btn').addEventListener('click', () => {
+        executeRun();
+        showToast('Backtest completed successfully.', 'success');
+      });
+
+      // Regenerate simulation seed
+      document.getElementById('regen-data-btn').addEventListener('click', () => {
+        if (state.customCSVData) {
+          showToast('Clear your uploaded CSV to generate simulated data.', 'info');
+          return;
+        }
+        state.seedOffset += 1;
+        executeRun();
+        showToast('Generated new simulated price path.', 'info');
+      });
+
+      // CSV Upload
+      document.getElementById('csv-upload').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = parseCSV(ev.target.result);
+            state.customCSVData = parsed;
+            state.csvFilename = file.name;
+            document.getElementById('csv-filename').textContent = file.name;
+            document.getElementById('csv-clear-wrap').classList.remove('hidden');
+            const badge = document.getElementById('data-source-badge');
+            badge.textContent = 'Custom CSV';
+            badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+            executeRun();
+            showToast(`Loaded ${parsed.length} rows from ${file.name}.`, 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Clear CSV
+      document.getElementById('csv-clear-btn').addEventListener('click', () => {
+        state.customCSVData = null;
+        state.csvFilename = '';
+        document.getElementById('csv-upload').value = '';
+        document.getElementById('csv-clear-wrap').classList.add('hidden');
+        const badge = document.getElementById('data-source-badge');
+        badge.textContent = 'Simulated GBM';
+        badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+        executeRun();
+        showToast('Reverted to built-in simulated data.', 'info');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderStrategyParams();
+      initEvents();
+      executeRun();
+    });
+  </script>
+</body>
+</html>
